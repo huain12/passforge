@@ -1,0 +1,38 @@
+name: Extract site zip
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - passforge.zip
+permissions:
+  contents: write
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract passforge.zip to repository root
+        run: |
+          set -e
+          test -f passforge.zip
+          rm -rf /tmp/site && mkdir -p /tmp/site
+          unzip -o passforge.zip -d /tmp/site
+          rm -rf /tmp/site/__MACOSX
+          INDEX=$(find /tmp/site -name index.html -printf '%d %p\n' | sort -n | head -n 1 | cut -d' ' -f2-)
+          if [ -n "$INDEX" ]; then SRC=$(dirname "$INDEX"); else SRC=/tmp/site; fi
+          echo "Source: $SRC"
+          cp -a "$SRC"/. ./
+          rm -f passforge.zip
+          if [ ! -f sitemap.xml ]; then
+            printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' > sitemap.xml
+            find . -path ./.github -prune -o -name '*.html' -print | sort | while read -r f; do p=${f#./}; case "$p" in index.html) u='https://huain12.github.io/passforge/';; */index.html) u="https://huain12.github.io/passforge/${p%index.html}";; *) u="https://huain12.github.io/passforge/$p";; esac; printf '<url><loc>%s</loc></url>\n' "$u" >> sitemap.xml; done
+            printf '%s\n' '</urlset>' >> sitemap.xml
+          fi
+          if [ ! -f robots.txt ]; then
+            printf '%s\n' 'User-agent: *' 'Allow: /' 'Sitemap: https://huain12.github.io/passforge/sitemap.xml' > robots.txt
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || git commit -m "Extract passforge.zip site files"
+          git push
